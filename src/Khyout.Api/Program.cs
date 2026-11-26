@@ -43,7 +43,7 @@ builder.Services.AddSwaggerGen(options =>
 // used — important for WebApplicationFactory-based test hosts.
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-    .Configure<IConfiguration>((options, configuration) =>
+    .Configure<IConfiguration, IDateTimeProvider>((options, configuration, clock) =>
     {
         // Keep original claim names (sub / role / companyId) — no inbound claim mapping.
         options.MapInboundClaims = false;
@@ -63,7 +63,23 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = "name",
-            RoleClaimType = "role"
+            RoleClaimType = "role",
+
+            // Validate against the injected clock rather than DateTime.UtcNow. Tokens are issued
+            // from the same clock, so a host whose clock is fixed (the test suite) issues and
+            // validates consistently; using system time there made every token look expired.
+            LifetimeValidator = (notBefore, expires, _, parameters) =>
+            {
+                var now = clock.UtcNow.UtcDateTime;
+                var skew = parameters.ClockSkew;
+
+                if (expires is not null && now > expires.Value.Add(skew))
+                {
+                    return false;
+                }
+
+                return notBefore is null || now.Add(skew) >= notBefore.Value;
+            }
         };
     });
 

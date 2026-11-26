@@ -73,6 +73,11 @@ public sealed class JwtTokenService(IAppDbContext db, IDateTimeProvider clock, I
         {
             Issuer = configuration["Auth:Jwt:Issuer"] ?? "khyout",
             Audience = configuration["Auth:Jwt:Audience"] ?? "khyout",
+            // Both bounds come from the injected clock. Leaving NotBefore unset lets the handler
+            // default it to DateTime.UtcNow, which produces an inverted lifetime (nbf after exp)
+            // on any host whose clock is not system time — the integration suite's frozen clock.
+            NotBefore = now.UtcDateTime,
+            IssuedAt = now.UtcDateTime,
             Expires = now.AddMinutes(AccessTokenMinutes).UtcDateTime,
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),

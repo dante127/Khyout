@@ -51,6 +51,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<ITransactionalExecutor, TransactionalExecutor>();
 
         services.AddSingleton<IDateTimeProvider, SystemClock>();
         services.AddScoped<ITokenService, JwtTokenService>();

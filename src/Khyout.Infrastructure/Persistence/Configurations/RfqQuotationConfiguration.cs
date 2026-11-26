@@ -33,6 +33,14 @@ public sealed class RfqQuotationConfiguration : IEntityTypeConfiguration<RfqQuot
         builder.HasIndex(q => new { q.RfqRequestId, q.SupplierCompanyId })
             .IsUnique()
             .HasDatabaseName("ux_rfq_quotations_rfq_supplier");
+
+        // An RFQ can be awarded once. The handler serializes accepts with an advisory lock; this
+        // index is the backstop that holds even if a future caller forgets to take it. Filtered so
+        // the many Rejected/Expired rows per RFQ are unconstrained.
+        builder.HasIndex(q => q.RfqRequestId)
+            .IsUnique()
+            .HasFilter("status = 'Accepted'")
+            .HasDatabaseName("ux_rfq_quotations_one_accepted");
         builder.HasIndex(q => new { q.RfqRequestId, q.Status })
             .HasDatabaseName("ix_rfq_quotations_rfq_status");
         builder.HasIndex(q => new { q.SupplierCompanyId, q.CreatedAt })

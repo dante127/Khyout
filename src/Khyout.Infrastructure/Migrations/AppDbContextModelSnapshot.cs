@@ -714,6 +714,11 @@ namespace Khyout.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RfqRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rfq_quotations_one_accepted")
+                        .HasFilter("status = 'Accepted'");
+
                     b.HasIndex("RfqRequestId", "Status")
                         .HasDatabaseName("ix_rfq_quotations_rfq_status");
 
@@ -932,6 +937,20 @@ namespace Khyout.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
+
+                    b.Property<string>("TelegramChatId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("telegram_chat_id");
+
+                    b.Property<string>("TelegramLinkCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("telegram_link_code");
+
+                    b.Property<DateTimeOffset?>("TelegramLinkCodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("telegram_link_code_expires_at");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

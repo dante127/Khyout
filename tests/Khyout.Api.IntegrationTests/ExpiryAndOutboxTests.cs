@@ -72,7 +72,12 @@ public class ExpiryTests : IClassFixture<TestAppFactory>
             await scope.ServiceProvider.GetRequiredService<ExpirationProcessor>().ProcessAsync();
         }
 
-        var (rfqStatus, rfqData, _) = await TestApi.SendAsync(buyerClient, HttpMethod.Get, $"/api/v1/rfqs/{rfqId}");
+        // The clock jump also outlived the 15-minute access token, so sign in again rather than
+        // sending a token that is now genuinely expired.
+        var refreshedTokens = await TestApi.LoginAsync(_factory, "+963900500001");
+        var freshBuyer = _factory.WithToken(refreshedTokens.AccessToken);
+
+        var (rfqStatus, rfqData, _) = await TestApi.SendAsync(freshBuyer, HttpMethod.Get, $"/api/v1/rfqs/{rfqId}");
         rfqStatus.Should().Be(HttpStatusCode.OK);
         rfqData!.Value.GetProperty("rfq").GetProperty("status").GetString().Should().Be("Expired");
     }
