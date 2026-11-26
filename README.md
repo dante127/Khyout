@@ -52,6 +52,21 @@ dotnet run --project src/Khyout.Api
 - For anything beyond local development, set `Auth:Jwt:SigningKey` and `ConnectionStrings:Postgres` (env or appsettings).
 - Background workers (quote/RFQ expiry, outbox dispatcher) respect `BackgroundJobs:Enabled` (default on).
 
+### SMS delivery
+
+`Sms:Provider` selects the sender. `Logging` writes the code to the log and **delivers nothing**;
+`Http` POSTs `{ to, message, senderId }` to `Sms:Endpoint` with the key in `X-Api-Key`.
+
+| Setting | Notes |
+|---|---|
+| `Sms:Provider` | `Logging` (default) or `Http` |
+| `Sms:Endpoint` | Required when provider is `Http` |
+| `Sms:ApiKey` | Sent as `X-Api-Key` when set |
+| `Sms:SenderId` | Optional alphanumeric sender name |
+
+The API **refuses to start** outside Development/Testing with `Sms:Provider=Logging`, because a
+phone+OTP-only product cannot authenticate anyone if codes are only written to a log file.
+
 ## Web client (Phase 4b)
 
 The PWA client lives in `client/` — Vite + React + TypeScript + Tailwind CSS,

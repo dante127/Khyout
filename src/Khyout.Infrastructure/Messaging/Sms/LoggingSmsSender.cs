@@ -5,7 +5,8 @@ namespace Khyout.Infrastructure.Messaging.Sms;
 
 /// <summary>
 /// Development stand-in: logs the SMS (OTP codes appear here during local runs).
-/// A real gateway/provider is plugged in behind the same abstraction later.
+/// Registered only when <c>Sms:Provider</c> is <c>Logging</c>; <c>AddInfrastructure</c> refuses to
+/// start with this sender outside Development, so a production host cannot silently discard codes.
 /// </summary>
 public sealed class LoggingSmsSender(ILogger<LoggingSmsSender> logger) : ISmsSender
 {

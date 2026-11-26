@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Khyout.Infrastructure;
 
@@ -53,7 +54,38 @@ public static class DependencyInjection
 
         services.AddSingleton<IDateTimeProvider, SystemClock>();
         services.AddScoped<ITokenService, JwtTokenService>();
-        services.AddSingleton<ISmsSender, LoggingSmsSender>();
+
+        // SMS delivery. The logging sender is a development convenience only: it writes the OTP
+        // into the application log and delivers nothing, so using it outside Development locks
+        // every user out of a phone+OTP-only product. Program.cs refuses to start in that
+        // configuration (see the startup guards) — this factory only picks the implementation.
+        services.AddSingleton<ISmsOptions, SmsOptions>();
+        services.AddSingleton<ISmsSender>(sp =>
+        {
+            var options = sp.GetRequiredService<ISmsOptions>();
+
+            if (string.Equals(options.Provider, SmsProviders.Http, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(options.Endpoint))
+                {
+                    throw new InvalidOperationException(
+                        "Sms:Endpoint is required when Sms:Provider is 'Http'. Set it via Sms__Endpoint.");
+                }
+
+                return new HttpSmsSender(
+                    sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpSmsSender)),
+                    options,
+                    sp.GetRequiredService<ILogger<HttpSmsSender>>());
+            }
+
+            if (!string.Equals(options.Provider, SmsProviders.Logging, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Sms:Provider '{options.Provider}' is not recognized. Use '{SmsProviders.Logging}' or '{SmsProviders.Http}'.");
+            }
+
+            return new LoggingSmsSender(sp.GetRequiredService<ILogger<LoggingSmsSender>>());
+        });
 
         // Media pipeline: SkiaSharp transcode + local storage (root from Storage:MediaRoot).
         services.AddSingleton<IImageProcessor, SkiaSharpProcessor>();
@@ -73,6 +105,8 @@ public static class DependencyInjection
         // Telegram Bot API sender (falls back to logging when disabled/unconfigured).
         services.AddHttpClient<ITelegramSender, TelegramBotSender>();
         services.AddSingleton<ITelegramOptions, TelegramOptions>();
+
+        services.AddHttpClient(nameof(HttpSmsSender));
 
         // Processors are plain scoped services (tests invoke them directly);
         // the hosted workers wrap them in periodic timers.

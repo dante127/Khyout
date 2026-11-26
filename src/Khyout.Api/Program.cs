@@ -7,6 +7,7 @@ using Khyout.Api.Security;
 using Khyout.Application;
 using Khyout.Application.Abstractions;
 using Khyout.Infrastructure;
+using Khyout.Infrastructure.Messaging.Sms;
 using Khyout.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -109,10 +110,32 @@ var app = builder.Build();
 
 // Fail fast on missing auth configuration (checked after the host is built, so
 // test-host overrides have been applied).
-if (string.IsNullOrWhiteSpace(app.Configuration["Auth:Jwt:SigningKey"]))
+var signingKey = app.Configuration["Auth:Jwt:SigningKey"];
+if (string.IsNullOrWhiteSpace(signingKey))
 {
     throw new InvalidOperationException(
         "Auth:Jwt:SigningKey is not configured. Set it via appsettings.Development.json or environment variables.");
+}
+
+// A short key is brute-forceable regardless of algorithm; 32 bytes is the HS256 minimum.
+if (signingKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "Auth:Jwt:SigningKey must be at least 32 characters. Generate one with: openssl rand -base64 48");
+}
+
+// The development convenience sender writes OTP codes to the log and delivers nothing. Booting
+// production with it means no user can ever sign in, so refuse rather than fail silently later.
+// Testing is allowed because the integration suite swaps in its own ISmsSender.
+var smsProvider = app.Configuration["Sms:Provider"] ?? SmsProviders.Logging;
+if (!app.Environment.IsDevelopment()
+    && !app.Environment.IsEnvironment("Testing")
+    && string.Equals(smsProvider, SmsProviders.Logging, StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException(
+        "Sms:Provider is 'Logging' outside Development. That sender only writes OTP codes to the log " +
+        "and delivers nothing, so no user could sign in. Configure Sms:Provider=Http with Sms:Endpoint " +
+        "(and Sms:ApiKey) before deploying.");
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
