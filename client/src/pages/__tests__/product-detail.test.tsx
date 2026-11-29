@@ -95,7 +95,6 @@ describe('ProductDetailPage', () => {
   it('shows the upload control for the owning supplier', async () => {
     tokenStore.set({
       accessToken: makeToken({ sub: 'u-1', name: 'مورد', role: 'Supplier', companyId: 'sup-1' }),
-      refreshToken: 'refresh',
       accessTokenExpiresAt: '',
       refreshTokenExpiresAt: '',
     });
@@ -109,7 +108,6 @@ describe('ProductDetailPage', () => {
   it('lets a buyer request a sample from the product page', async () => {
     tokenStore.set({
       accessToken: makeToken({ sub: 'u-2', name: 'مشتر', role: 'Buyer', companyId: 'b1' }),
-      refreshToken: 'refresh',
       accessTokenExpiresAt: '',
       refreshTokenExpiresAt: '',
     });

@@ -1,3 +1,4 @@
+using Khyout.Api.Auth;
 using Khyout.Api.Contracts;
 using Khyout.Application.Common;
 using Khyout.Application.Common.Cqrs;
@@ -25,8 +26,8 @@ public sealed class CompaniesController(ISender sender) : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("otp")]
     [HttpPost("onboarding")]
-    public async Task<ActionResult<ApiResponse<TokenPairDto>>> Onboard(OnboardCompanyCommand command, CancellationToken cancellationToken)
-        => Ok(ApiResponse.Ok(await sender.Send(command, cancellationToken)));
+    public async Task<ActionResult<ApiResponse<SessionResponse>>> Onboard(OnboardCompanyCommand command, CancellationToken cancellationToken)
+        => Ok(ApiResponse.Ok(RefreshCookie.Issue(Response, await sender.Send(command, cancellationToken))));
 
     [Authorize(Policy = "AdminOnly")]
     [HttpGet("pending")]

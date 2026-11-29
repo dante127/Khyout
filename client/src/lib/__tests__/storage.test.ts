@@ -4,7 +4,6 @@ import type { TokenPair } from '../api/types';
 
 const pair: TokenPair = {
   accessToken: 'access',
-  refreshToken: 'refresh',
   accessTokenExpiresAt: '2026-01-01T00:00:00Z',
   refreshTokenExpiresAt: '2026-02-01T00:00:00Z',
 };
@@ -27,7 +26,7 @@ describe('tokenStore', () => {
   });
 
   it('rejects payloads missing required fields', () => {
-    window.localStorage.setItem('khyout.auth.tokens', JSON.stringify({ accessToken: 'only-access' }));
+    window.localStorage.setItem('khyout.auth.tokens', JSON.stringify({ accessTokenExpiresAt: '2026-01-01T00:00:00Z' }));
     expect(tokenStore.get()).toBeNull();
   });
 

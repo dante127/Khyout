@@ -48,18 +48,16 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         // Keep original claim names (sub / role / companyId) — no inbound claim mapping.
         options.MapInboundClaims = false;
 
-        var jwtSection = configuration.GetSection("Auth:Jwt");
-        var signingKey = jwtSection["SigningKey"]
-            ?? throw new InvalidOperationException("Auth:Jwt:SigningKey is not configured.");
+        var jwt = Khyout.Infrastructure.Identity.JwtOptions.From(configuration);
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwtSection["Issuer"] ?? "khyout",
+            ValidIssuer = jwt.Issuer,
             ValidateAudience = true,
-            ValidAudience = jwtSection["Audience"] ?? "khyout",
+            ValidAudience = jwt.Audience,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = "name",

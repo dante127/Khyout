@@ -30,6 +30,7 @@ public sealed class RfqRequestConfiguration : IEntityTypeConfiguration<RfqReques
         builder.Property(r => r.AcceptedQuotationId).HasColumnName("accepted_quotation_id");
         builder.Property(r => r.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(r => r.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        builder.Property(r => r.Version).IsConcurrencyToken();
 
         builder.HasIndex(r => new { r.BuyerCompanyId, r.CreatedAt })
             .IsDescending(false, true)

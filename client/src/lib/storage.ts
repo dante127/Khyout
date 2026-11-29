@@ -6,10 +6,9 @@ function safeParse(raw: string | null): TokenPair | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<TokenPair>;
-    if (typeof parsed?.accessToken === 'string' && typeof parsed?.refreshToken === 'string') {
+    if (typeof parsed?.accessToken === 'string') {
       return {
         accessToken: parsed.accessToken,
-        refreshToken: parsed.refreshToken,
         accessTokenExpiresAt: parsed.accessTokenExpiresAt ?? '',
         refreshTokenExpiresAt: parsed.refreshTokenExpiresAt ?? '',
       };
@@ -23,7 +22,13 @@ function safeParse(raw: string | null): TokenPair | null {
 export const tokenStore = {
   get(): TokenPair | null {
     try {
-      return safeParse(window.localStorage.getItem(TOKEN_KEY));
+      const raw = window.localStorage.getItem(TOKEN_KEY);
+      // Sessions stored before the refresh token moved to a cookie can't be renewed; drop them.
+      if (raw?.includes('"refreshToken"')) {
+        window.localStorage.removeItem(TOKEN_KEY);
+        return null;
+      }
+      return safeParse(raw);
     } catch {
       return null;
     }

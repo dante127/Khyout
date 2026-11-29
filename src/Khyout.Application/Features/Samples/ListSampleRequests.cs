@@ -24,9 +24,6 @@ public sealed class ListSampleRequestsQueryHandler(IAppDbContext db, ICurrentUse
 
         var samples = db.SampleRequests
             .AsNoTracking()
-            .Include(s => s.BuyerCompany)
-            .Include(s => s.SupplierCompany)
-            .Include(s => s.Product)
             .AsQueryable();
 
         if (!isAdmin)
@@ -49,12 +46,47 @@ public sealed class ListSampleRequestsQueryHandler(IAppDbContext db, ICurrentUse
         var (page, size) = Pagination.Normalize(query.PageNumber, query.PageSize);
         var total = await samples.LongCountAsync(cancellationToken);
 
-        var entities = await samples
+        // Project only the columns the DTO needs (names come from the joined navigations),
+        // instead of materialising full entities with their includes.
+        var rows = await samples
             .OrderByDescending(s => s.CreatedAt)
             .Skip((page - 1) * size)
             .Take(size)
+            .Select(s => new
+            {
+                s.Id,
+                s.BuyerCompanyId,
+                BuyerCompanyName = s.BuyerCompany!.Name,
+                s.SupplierCompanyId,
+                SupplierCompanyName = s.SupplierCompany!.Name,
+                s.ProductId,
+                ProductTitle = s.Product!.Title,
+                s.RfqQuotationId,
+                s.Status,
+                s.Quantity,
+                s.DeliveryCity,
+                s.Note,
+                s.CreatedAt,
+                s.UpdatedAt,
+            })
             .ToListAsync(cancellationToken);
 
-        return PagedResult<SampleDto>.Create(entities.Select(SampleDto.From).ToList(), page, size, total);
+        var items = rows.Select(r => new SampleDto(
+            r.Id,
+            r.BuyerCompanyId,
+            r.BuyerCompanyName,
+            r.SupplierCompanyId,
+            r.SupplierCompanyName,
+            r.ProductId,
+            r.ProductTitle,
+            r.RfqQuotationId,
+            r.Status.ToString(),
+            r.Quantity,
+            r.DeliveryCity,
+            r.Note,
+            r.CreatedAt,
+            r.UpdatedAt)).ToList();
+
+        return PagedResult<SampleDto>.Create(items, page, size, total);
     }
 }

@@ -19,9 +19,12 @@ public static class Pagination
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 50;
 
+    // Largest page number whose offset (page - 1) * MaxPageSize still fits in an int.
+    public const int MaxPageNumber = int.MaxValue / MaxPageSize;
+
     public static (int PageNumber, int PageSize) Normalize(int pageNumber, int pageSize)
     {
-        var page = pageNumber <= 0 ? 1 : pageNumber;
+        var page = pageNumber <= 0 ? 1 : Math.Min(pageNumber, MaxPageNumber);
         var size = pageSize <= 0 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
         return (page, size);
     }

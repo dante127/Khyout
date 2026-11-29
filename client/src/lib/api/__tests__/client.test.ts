@@ -5,14 +5,12 @@ import type { TokenPair } from '../types';
 
 const oldPair: TokenPair = {
   accessToken: 'old-access',
-  refreshToken: 'old-refresh',
   accessTokenExpiresAt: '2026-01-01T00:00:00Z',
   refreshTokenExpiresAt: '2026-02-01T00:00:00Z',
 };
 
 const newPair: TokenPair = {
   accessToken: 'new-access',
-  refreshToken: 'new-refresh',
   accessTokenExpiresAt: '2026-01-01T00:10:00Z',
   refreshTokenExpiresAt: '2026-02-01T00:00:00Z',
 };
@@ -188,6 +186,26 @@ describe('session expiry', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     expect(tokenStore.get()).toBeNull();
     unsubscribe();
+  });
+
+  it('refreshes with the cookie (credentials) and no token in the body', async () => {
+    tokenStore.set(oldPair);
+    const fetchMock = vi.fn((input: unknown, init?: RequestInit): Promise<Response> => {
+      if (String(input).includes('/auth/refresh')) {
+        return Promise.resolve(jsonResponse(okEnvelope(newPair)));
+      }
+      const authorized = new Headers(init?.headers).get('Authorization') === `Bearer ${newPair.accessToken}`;
+      return Promise.resolve(
+        authorized ? jsonResponse(okEnvelope({ ok: 1 })) : jsonResponse(errEnvelope('unauthorized', 'no'), 401),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(request('/api/v1/thing')).resolves.toEqual({ ok: 1 });
+
+    const refreshInit = fetchMock.mock.calls.find(([url]) => String(url).includes('/auth/refresh'))?.[1];
+    expect(refreshInit?.credentials).toBe('include');
+    expect(refreshInit?.body).toBeUndefined();
   });
 
   it('does not notify on a transient network failure during refresh', async () => {

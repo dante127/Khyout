@@ -28,21 +28,38 @@ public class AuthFlowTests : IClassFixture<TestAppFactory>
 
         // Refresh rotates: the old token must stop working, the new one must work.
         var anon = _factory.CreateClient();
-        var (status1, data1, _) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
-            new { refreshToken = login.RefreshToken });
+        var (status1, _, _, rotated) = await TestApi.SendWithCookieAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
+            refreshCookie: login.RefreshToken);
         status1.Should().Be(HttpStatusCode.OK);
-        var rotated = data1!.Value.GetProperty("refreshToken").GetString()!;
+        rotated.Should().NotBeNullOrWhiteSpace();
         rotated.Should().NotBe(login.RefreshToken);
 
         var (status2, _, error2) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
-            new { refreshToken = login.RefreshToken });
+            refreshCookie: login.RefreshToken);
         status2.Should().Be(HttpStatusCode.Conflict);
         error2!.Value.GetProperty("code").GetString().Should().Be("refresh_reused");
 
         // Replay revokes the whole session family, so the rotated successor is dead as well.
         var (status3, _, _) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
-            new { refreshToken = rotated });
+            refreshCookie: rotated);
         status3.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Logout_revokes_the_refresh_cookie_and_clears_it()
+    {
+        var phone = "+963900100002";
+        var tokens = await TestApi.OnboardAsync(_factory, phone, "Owner Two", "Logout Textiles", "Supplier", "aleppo");
+        var anon = _factory.CreateClient();
+
+        var (status, _, _, clearedCookie) = await TestApi.SendWithCookieAsync(
+            anon, HttpMethod.Post, "/api/v1/auth/logout", refreshCookie: tokens.RefreshToken);
+        status.Should().Be(HttpStatusCode.OK);
+        clearedCookie.Should().BeEmpty("logout must expire the cookie");
+
+        var (refreshStatus, _, _) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
+            refreshCookie: tokens.RefreshToken);
+        refreshStatus.Should().NotBe(HttpStatusCode.OK);
     }
 
     [Fact]

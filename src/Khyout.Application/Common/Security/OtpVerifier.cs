@@ -35,15 +35,24 @@ public sealed class OtpVerifier(IAppDbContext db, IDateTimeProvider clock)
             throw new DomainRuleException("otp_attempts_exceeded", "Too many attempts. Request a new code.");
         }
 
+        // Writes are conditional in SQL so concurrent requests cannot both consume one code or
+        // lose a failed-attempt increment (which would allow more guesses than MaxAttempts).
         if (otp.CodeHash != hash)
         {
-            otp.RegisterFailedAttempt();
-            await db.SaveChangesAsync(cancellationToken);
+            await db.OtpCodes
+                .Where(o => o.Id == otp.Id && o.ConsumedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.AttemptsMade, o => (short)(o.AttemptsMade + 1)), cancellationToken);
             throw new DomainRuleException("otp_invalid", "The code is incorrect.");
         }
 
         otp.MarkConsumed(now);
-        await db.SaveChangesAsync(cancellationToken);
+        var consumed = await db.OtpCodes
+            .Where(o => o.Id == otp.Id && o.ConsumedAt == null && o.ExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.ConsumedAt, now), cancellationToken);
+        if (consumed == 0)
+        {
+            throw new DomainRuleException("otp_not_usable", "This code is no longer usable.");
+        }
     }
 
     public static string NormalizePhone(string phoneNumber) =>

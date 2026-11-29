@@ -29,7 +29,9 @@ public sealed class TelegramController(
     public async Task<IActionResult> Webhook(string secret, CancellationToken cancellationToken)
     {
         var expected = telegramOptions.WebhookSecret;
-        if (string.IsNullOrWhiteSpace(expected) || !string.Equals(secret, expected, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(expected) || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(secret ?? string.Empty),
+                System.Text.Encoding.UTF8.GetBytes(expected)))
         {
             return NotFound();
         }

@@ -81,4 +81,20 @@ describe('flushOutbox', () => {
     expect(result).toEqual({ sent: 0, dropped: 1, failed: 0 });
     expect(await outbox.count()).toBe(0);
   });
+
+  it('keeps items queued when the session has expired (401) instead of dropping them', async () => {
+    await outbox.enqueue(newOutboxItem('POST', '/api/v1/rfqs', { title: 'keep me' }));
+
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(jsonResponse(errEnvelope('unauthorized', 'expired'), 401)),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await flushOutbox();
+
+    expect(result).toEqual({ sent: 0, dropped: 0, failed: 1 });
+    const items = await outbox.all();
+    expect(items).toHaveLength(1);
+    expect(items[0].lastError).toBe('unauthorized');
+  });
 });

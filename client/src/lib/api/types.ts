@@ -10,9 +10,9 @@ export interface ApiEnvelope<T> {
   error: ApiErrorBody | null;
 }
 
+/** Session returned by login/refresh. The refresh token is an httpOnly cookie, never in the body. */
 export interface TokenPair {
   accessToken: string;
-  refreshToken: string;
   accessTokenExpiresAt: string;
   refreshTokenExpiresAt: string;
 }

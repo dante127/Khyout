@@ -27,16 +27,16 @@ public class RefreshRotationTests : IClassFixture<TestAppFactory>
 
         var anon = _factory.CreateClient();
 
-        var (firstStatus, firstData, firstError) = await TestApi.SendAsync(
-            anon, HttpMethod.Post, "/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken });
+        var (firstStatus, _, firstError, rotatedCookie) = await TestApi.SendWithCookieAsync(
+            anon, HttpMethod.Post, "/api/v1/auth/refresh", refreshCookie: tokens.RefreshToken);
 
         firstStatus.Should().Be(HttpStatusCode.OK, "the first rotation should succeed ({0})", firstError?.ToString());
-        var rotated = firstData!.Value.GetProperty("refreshToken").GetString()!;
+        var rotated = rotatedCookie!;
         rotated.Should().NotBe(tokens.RefreshToken, "rotation must issue a new token");
 
         // Replaying the original token must fail — it was already exchanged.
         var (replayStatus, _, replayError) = await TestApi.SendAsync(
-            anon, HttpMethod.Post, "/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken });
+            anon, HttpMethod.Post, "/api/v1/auth/refresh", refreshCookie: tokens.RefreshToken);
 
         replayStatus.Should().Be(HttpStatusCode.Conflict, "a used refresh token must be rejected");
         replayError!.Value.GetProperty("code").GetString().Should().Be("refresh_reused");
@@ -44,7 +44,7 @@ public class RefreshRotationTests : IClassFixture<TestAppFactory>
         // Reuse is a theft signal: the whole family is revoked, so the successor dies too and both
         // the attacker and the legitimate client must sign in again.
         var (successorStatus, _, successorError) = await TestApi.SendAsync(
-            anon, HttpMethod.Post, "/api/v1/auth/refresh", new { refreshToken = rotated });
+            anon, HttpMethod.Post, "/api/v1/auth/refresh", refreshCookie: rotated);
 
         successorStatus.Should().Be(HttpStatusCode.Conflict, "reuse must revoke the session family ({0})", successorError?.ToString());
     }
@@ -64,7 +64,7 @@ public class RefreshRotationTests : IClassFixture<TestAppFactory>
         });
 
         var (status, _, error) = await TestApi.SendAsync(
-            _factory.CreateClient(), HttpMethod.Post, "/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken });
+            _factory.CreateClient(), HttpMethod.Post, "/api/v1/auth/refresh", refreshCookie: tokens.RefreshToken);
 
         status.Should().Be(HttpStatusCode.Forbidden, "a disabled account must not get a new session ({0})", error?.ToString());
     }
@@ -79,7 +79,7 @@ public class RefreshRotationTests : IClassFixture<TestAppFactory>
 
         var attempts = Enumerable.Range(0, 4)
             .Select(_ => TestApi.SendAsync(
-                anon, HttpMethod.Post, "/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken }))
+                anon, HttpMethod.Post, "/api/v1/auth/refresh", refreshCookie: tokens.RefreshToken))
             .ToArray();
 
         var results = await Task.WhenAll(attempts);

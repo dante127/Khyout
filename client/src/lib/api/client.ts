@@ -78,18 +78,12 @@ export function _resetRefreshState(): void {
 }
 
 async function doRefresh(): Promise<TokenPair> {
-  const current = tokenStore.get();
-  if (!current?.refreshToken) {
-    expireSession();
-    throw new ApiError('not_authenticated', 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً', 401);
-  }
-
+  // The refresh token lives in an httpOnly cookie, so the browser attaches it; JS never sees it.
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: current.refreshToken }),
+      credentials: 'include',
     });
   } catch (cause) {
     throw new NetworkError(cause);

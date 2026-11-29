@@ -114,6 +114,20 @@ public class ImageUploadTests : IClassFixture<TestAppFactory>
     }
 
     [Fact]
+    public async Task Decompression_bomb_is_rejected_before_decoding()
+    {
+        var (client, productId) = await SupplierWithActiveProductAsync(
+            "+963900700106", "Bomb Works", "homs");
+        // 30 MP of solid colour: a few KB on the wire, ~120 MB if decoded. Over the 25 MP cap.
+        var bomb = CreatePng(6000, 5000);
+
+        var (status, _, error) = await UploadAsync(client, productId, bomb, "image/png");
+
+        status.Should().Be(HttpStatusCode.Conflict);
+        error!.Value.GetProperty("code").GetString().Should().Be("image_too_large");
+    }
+
+    [Fact]
     public async Task Disallowed_content_type_is_rejected()
     {
         var (client, productId) = await SupplierWithActiveProductAsync(

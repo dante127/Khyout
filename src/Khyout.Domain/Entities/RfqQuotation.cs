@@ -27,6 +27,8 @@ public class RfqQuotation
     public QuotationStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    /// <summary>Optimistic concurrency token: bumped on every state change so racing writers conflict.</summary>
+    public int Version { get; private set; }
 
     public static RfqQuotation Create(
         Guid rfqRequestId,
@@ -95,6 +97,7 @@ public class RfqQuotation
         EnsureAcceptable(now);
         Status = QuotationStatus.Accepted;
         UpdatedAt = now;
+        Version++;
     }
 
     public void MarkRejected(DateTimeOffset now)
@@ -102,6 +105,7 @@ public class RfqQuotation
         EnsureSubmitted();
         Status = QuotationStatus.Rejected;
         UpdatedAt = now;
+        Version++;
     }
 
     public void MarkExpired(DateTimeOffset now)
@@ -109,6 +113,7 @@ public class RfqQuotation
         EnsureSubmitted();
         Status = QuotationStatus.Expired;
         UpdatedAt = now;
+        Version++;
     }
 
     public void Withdraw(DateTimeOffset now)
@@ -116,6 +121,7 @@ public class RfqQuotation
         EnsureSubmitted();
         Status = QuotationStatus.Withdrawn;
         UpdatedAt = now;
+        Version++;
     }
 
     /// <summary>Updates a still-submitted bid (one active bid per supplier per RFQ).</summary>
@@ -158,6 +164,7 @@ public class RfqQuotation
         LeadTimeDays = leadTimeDays;
         Note = note;
         UpdatedAt = now;
+        Version++;
     }
 
     private void EnsureSubmitted()

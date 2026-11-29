@@ -33,7 +33,6 @@ function makeToken(payload: Record<string, unknown>): string {
 function setToken(role: string) {
   tokenStore.set({
     accessToken: makeToken({ sub: 'u-1', name: 'مستخدم', role, companyId: 'b1' }),
-    refreshToken: 'refresh',
     accessTokenExpiresAt: '',
     refreshTokenExpiresAt: '',
   });

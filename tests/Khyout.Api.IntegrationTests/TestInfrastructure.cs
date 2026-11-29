@@ -56,6 +56,9 @@ public sealed class FakeTelegramSender : ITelegramSender
     /// <summary>When true, all sends report failure (used for the outbox retry path).</summary>
     public bool FailAll { get; set; }
 
+    /// <summary>Chat ids whose sends report failure while others succeed (per-recipient retry path).</summary>
+    public HashSet<string> FailingTargets { get; } = new();
+
     public IReadOnlyList<(string Target, string Text)> Sent
     {
         get
@@ -74,7 +77,7 @@ public sealed class FakeTelegramSender : ITelegramSender
             _sent.Add((targetRef, text));
         }
 
-        return Task.FromResult(!FailAll);
+        return Task.FromResult(!FailAll && !FailingTargets.Contains(targetRef));
     }
 }
 
@@ -151,12 +154,33 @@ public static class TestApi
         HttpClient client,
         HttpMethod method,
         string url,
-        object? body = null)
+        object? body = null,
+        string? refreshCookie = null)
+    {
+        var result = await SendWithCookieAsync(client, method, url, body, refreshCookie);
+        return (result.Status, result.Data, result.Error);
+    }
+
+    /// <summary>
+    /// Same as <see cref="SendAsync"/>, plus the refresh token from any Set-Cookie header and an
+    /// optional refresh cookie to send (the browser would do this automatically).
+    /// </summary>
+    public static async Task<(HttpStatusCode Status, JsonElement? Data, JsonElement? Error, string? RefreshCookie)> SendWithCookieAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url,
+        object? body = null,
+        string? refreshCookie = null)
     {
         using var request = new HttpRequestMessage(method, url);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, options: Json);
+        }
+
+        if (refreshCookie is not null)
+        {
+            request.Headers.Add("Cookie", $"{RefreshCookieName}={refreshCookie}");
         }
 
         var response = await client.SendAsync(request);
@@ -171,8 +195,30 @@ public static class TestApi
             ? e.Clone()
             : (JsonElement?)null;
 
-        return (response.StatusCode, data, error);
+        return (response.StatusCode, data, error, ReadRefreshCookie(response));
     }
+
+    public const string RefreshCookieName = "khyout_rt";
+
+    private static string? ReadRefreshCookie(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var values))
+        {
+            return null;
+        }
+
+        foreach (var value in values)
+        {
+            var prefix = $"{RefreshCookieName}=";
+            if (value.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return value[prefix.Length..].Split(';')[0];
+            }
+        }
+
+        return null;
+    }
+
 
     public static HttpClient WithToken(this WebApplicationFactory<Program> factory, string accessToken)
     {
@@ -200,7 +246,7 @@ public static class TestApi
         await RequestOtpAsync(anon, phone, "Onboarding");
         var code = factory.Sms.LatestCodeFor(phone);
 
-        var (status, data, error) = await SendAsync(anon, HttpMethod.Post, "/api/v1/companies/onboarding",
+        var (status, data, error, refreshCookie) = await SendWithCookieAsync(anon, HttpMethod.Post, "/api/v1/companies/onboarding",
             new
             {
                 phoneNumber = phone,
@@ -215,8 +261,7 @@ public static class TestApi
 
         status.Should().Be(HttpStatusCode.OK, "onboarding should succeed ({0})", error?.ToString());
         var access = data!.Value.GetProperty("accessToken").GetString()!;
-        var refresh = data.Value.GetProperty("refreshToken").GetString()!;
-        return new TokenResult(access, refresh);
+        return new TokenResult(access, refreshCookie!);
     }
 
     public static async Task<TokenResult> LoginAsync(TestAppFactory factory, string phone)
@@ -225,13 +270,13 @@ public static class TestApi
         await RequestOtpAsync(anon, phone, "Login");
         var code = factory.Sms.LatestCodeFor(phone);
 
-        var (status, data, error) = await SendAsync(anon, HttpMethod.Post, "/api/v1/auth/otp/verify",
+        var (status, data, error, refreshCookie) = await SendWithCookieAsync(anon, HttpMethod.Post, "/api/v1/auth/otp/verify",
             new { phoneNumber = phone, code });
 
         status.Should().Be(HttpStatusCode.OK, "login should succeed ({0})", error?.ToString());
         return new TokenResult(
             data!.Value.GetProperty("accessToken").GetString()!,
-            data.Value.GetProperty("refreshToken").GetString()!);
+            refreshCookie!);
     }
 
     /// <summary>Seeds an admin user directly (bypasses onboarding) and returns an authenticated client.</summary>

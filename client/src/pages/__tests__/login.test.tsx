@@ -49,7 +49,6 @@ describe('LoginPage', () => {
     mockedApi.requestOtp.mockResolvedValue(null);
     mockedApi.verifyOtp.mockResolvedValue({
       accessToken: 'access-1',
-      refreshToken: 'refresh-1',
       accessTokenExpiresAt: '2026-01-01T00:10:00Z',
       refreshTokenExpiresAt: '2026-02-01T00:00:00Z',
     });

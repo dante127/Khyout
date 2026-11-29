@@ -1,3 +1,4 @@
+using Khyout.Api.Auth;
 using Khyout.Api.Contracts;
 using Khyout.Application.Common.Cqrs;
 using Khyout.Application.Features.Auth;
@@ -23,11 +24,28 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("otp")]
     [HttpPost("otp/verify")]
-    public async Task<ActionResult<ApiResponse<TokenPairDto>>> VerifyOtp(VerifyOtpCommand command, CancellationToken cancellationToken)
-        => Ok(ApiResponse.Ok(await sender.Send(command, cancellationToken)));
+    public async Task<ActionResult<ApiResponse<SessionResponse>>> VerifyOtp(VerifyOtpCommand command, CancellationToken cancellationToken)
+        => Ok(ApiResponse.Ok(RefreshCookie.Issue(Response, await sender.Send(command, cancellationToken))));
 
     [AllowAnonymous]
+    [EnableRateLimiting("otp")]
     [HttpPost("refresh")]
-    public async Task<ActionResult<ApiResponse<TokenPairDto>>> Refresh(RefreshTokenCommand command, CancellationToken cancellationToken)
-        => Ok(ApiResponse.Ok(await sender.Send(command, cancellationToken)));
+    public async Task<ActionResult<ApiResponse<SessionResponse>>> Refresh(CancellationToken cancellationToken)
+        => Ok(ApiResponse.Ok(RefreshCookie.Issue(
+            Response,
+            await sender.Send(new RefreshTokenCommand(RefreshCookie.Read(Request) ?? string.Empty), cancellationToken))));
+
+    [AllowAnonymous]
+    [HttpPost("logout")]
+    public async Task<ActionResult<ApiResponse<object?>>> Logout(CancellationToken cancellationToken)
+    {
+        var token = RefreshCookie.Read(Request);
+        if (token is not null)
+        {
+            await sender.Send(new LogoutCommand(token), cancellationToken);
+        }
+
+        RefreshCookie.Clear(Response);
+        return Ok(ApiResponse.OkEmpty());
+    }
 }

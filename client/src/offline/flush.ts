@@ -11,7 +11,8 @@ export interface FlushResult {
  * Replays queued offline mutations in creation order.
  * - success → item removed
  * - network failure → item marked failed, replay stops (still offline)
- * - permanent rejection (4xx, except 429) → item dropped — retrying cannot help
+ * - session expired (401) → item kept, replay stops until the user signs in again
+ * - permanent rejection (4xx, except 401/429) → item dropped — retrying cannot help
  * - transient server failure (5xx / 429) → item marked failed, replay stops
  */
 export async function flushOutbox(): Promise<FlushResult> {
@@ -26,6 +27,11 @@ export async function flushOutbox(): Promise<FlushResult> {
     } catch (cause) {
       if (cause instanceof NetworkError) {
         await outbox.markFailed(item.id, 'offline');
+        result.failed += 1;
+        break;
+      }
+      if (cause instanceof ApiError && cause.status === 401) {
+        await outbox.markFailed(item.id, 'unauthorized');
         result.failed += 1;
         break;
       }

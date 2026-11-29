@@ -54,6 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const backToPhone = useCallback(() => setPendingPhone(null), []);
 
   const logout = useCallback(() => {
+    // Best effort: the local session ends even if the server call fails.
+    authApi.logout().catch(() => undefined);
     tokenStore.clear();
     setAuthenticated(false);
     setPendingPhone(null);

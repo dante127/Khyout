@@ -7,6 +7,7 @@ using Khyout.Domain.Entities;
 using Khyout.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -20,7 +21,8 @@ public sealed class JwtTokenService(
     IAppDbContext db,
     ITransactionalExecutor transactions,
     IDateTimeProvider clock,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ILogger<JwtTokenService> logger)
     : ITokenService
 {
     private const int AccessTokenMinutes = 15;
@@ -44,6 +46,15 @@ public sealed class JwtTokenService(
         await db.SaveChangesAsync(cancellationToken);
 
         return new TokenPair(accessToken, refreshRaw, now.AddMinutes(AccessTokenMinutes), refreshToken.ExpiresAt);
+    }
+
+    public async Task RevokeAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        var tokenHash = HashToken(refreshToken);
+        var now = clock.UtcNow;
+        await db.RefreshTokens
+            .Where(t => t.TokenHash == tokenHash && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
     }
 
     public async Task<TokenPair> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default)
@@ -115,6 +126,7 @@ public sealed class JwtTokenService(
                     "refresh_expired",
                     "Refresh token has expired or was revoked. Sign in again.");
             case RotationOutcome.Reused:
+                logger.LogWarning("Refresh token reuse detected for user {UserId}; all sessions revoked.", user.Id);
                 throw new DomainRuleException(
                     "refresh_reused",
                     "This refresh token has already been used. Sign in again.");
@@ -126,13 +138,12 @@ public sealed class JwtTokenService(
 
     private string CreateAccessToken(Guid userId, string fullName, UserRole role, Guid? companyId, DateTimeOffset now)
     {
-        var key = configuration["Auth:Jwt:SigningKey"]
-            ?? throw new InvalidOperationException("Auth:Jwt:SigningKey is not configured.");
+        var jwt = JwtOptions.From(configuration);
 
         var descriptor = new SecurityTokenDescriptor
         {
-            Issuer = configuration["Auth:Jwt:Issuer"] ?? "khyout",
-            Audience = configuration["Auth:Jwt:Audience"] ?? "khyout",
+            Issuer = jwt.Issuer,
+            Audience = jwt.Audience,
             // Both bounds come from the injected clock. Leaving NotBefore unset lets the handler
             // default it to DateTime.UtcNow, which produces an inverted lifetime (nbf after exp)
             // on any host whose clock is not system time — the integration suite's frozen clock.
@@ -140,7 +151,7 @@ public sealed class JwtTokenService(
             IssuedAt = now.UtcDateTime,
             Expires = now.AddMinutes(AccessTokenMinutes).UtcDateTime,
             SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
                 SecurityAlgorithms.HmacSha256),
             Claims = new Dictionary<string, object>
             {

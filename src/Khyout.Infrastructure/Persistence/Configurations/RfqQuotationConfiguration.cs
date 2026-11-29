@@ -29,6 +29,7 @@ public sealed class RfqQuotationConfiguration : IEntityTypeConfiguration<RfqQuot
         builder.Property(q => q.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(q => q.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(q => q.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        builder.Property(q => q.Version).IsConcurrencyToken();
 
         builder.HasIndex(q => new { q.RfqRequestId, q.SupplierCompanyId })
             .IsUnique()

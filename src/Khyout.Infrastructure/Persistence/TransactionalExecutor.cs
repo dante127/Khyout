@@ -1,5 +1,6 @@
 using System.Data;
 using Khyout.Application.Abstractions;
+using Khyout.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace Khyout.Infrastructure.Persistence;
@@ -26,7 +27,7 @@ public sealed class TransactionalExecutor(AppDbContext db) : ITransactionalExecu
         // Nested calls would deadlock on their own advisory lock; join the ambient transaction.
         if (db.Database.CurrentTransaction is not null)
         {
-            return await action(cancellationToken);
+            return await RunAsync(action, cancellationToken);
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(
@@ -40,8 +41,26 @@ public sealed class TransactionalExecutor(AppDbContext db) : ITransactionalExecu
                 cancellationToken);
         }
 
-        var result = await action(cancellationToken);
+        var result = await RunAsync(action, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// A row changed under us (e.g. the expiry job raced an accept): surface it as a client conflict
+    /// rather than an internal error, so the caller can reload and retry.
+    /// </summary>
+    private static async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await action(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainRuleException(
+                "concurrent_update",
+                "This record changed while you were working. Reload and try again.");
+        }
     }
 }

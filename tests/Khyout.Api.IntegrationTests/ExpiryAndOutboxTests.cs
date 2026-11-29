@@ -94,6 +94,72 @@ public class OutboxTests : IClassFixture<TestAppFactory>
     }
 
     [Fact]
+    public async Task Retry_resends_only_to_recipients_that_failed()
+    {
+        var supplierA = await TestApi.VerifiedSupplierClientAsync(_factory, "+963900600001", "Fanout A", "homs");
+        var productA = await TestApi.CreateActiveProductAsync(_factory, supplierA);
+        var supplierB = await TestApi.VerifiedSupplierClientAsync(_factory, "+963900600002", "Fanout B", "homs");
+        await TestApi.CreateActiveProductAsync(_factory, supplierB);
+        var (buyerClient, _) = await TestApi.VerifiedBuyerAsync(_factory, "+963900600003", "Fanout Buyers", "damascus");
+
+        var categoryId = (await TestApi.SendAsync(buyerClient, HttpMethod.Get, "/api/v1/categories"))
+            .Data!.Value[0].GetProperty("id").GetGuid();
+        const string title = "Per-recipient RFQ";
+        await TestApi.SendAsync(buyerClient, HttpMethod.Post, "/api/v1/rfqs",
+            new
+            {
+                categoryId,
+                title,
+                description = (string?)null,
+                quantityNeeded = 5m,
+                unitOfMeasure = "Kg",
+                targetDeliveryDate = "2026-12-01",
+                closingDate = "2026-12-15T00:00:00+00:00"
+            });
+
+        await _factory.WithDbAsync(async db =>
+        {
+            (await db.Users.FirstAsync(u => u.PhoneNumber == "+963900600001")).SetTelegramChatId("963900601", _factory.Clock.UtcNow);
+            (await db.Users.FirstAsync(u => u.PhoneNumber == "+963900600002")).SetTelegramChatId("963900602", _factory.Clock.UtcNow);
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        // First pass: chat B fails, chat A succeeds. The message must stay pending for B only.
+        _factory.Telegram.FailingTargets.Add("963900602");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().ProcessAsync();
+        }
+
+        var stillPending = await _factory.WithDbAsync(async db =>
+        {
+            var message = await db.OutboxMessages
+                .Where(m => m.Type == OutboxMessageType.RfqCreated && m.Payload.Contains(title))
+                .SingleAsync();
+            message.DeliveredRecipients.Should().Contain("963900601").And.NotContain("963900602");
+            return message.Status == OutboxMessageStatus.Pending;
+        });
+        stillPending.Should().BeTrue();
+
+        // Retry after backoff with B healthy: B receives it once, A is not sent again.
+        _factory.Clock.Advance(TimeSpan.FromHours(1));
+        _factory.Telegram.FailingTargets.Clear();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().ProcessAsync();
+        }
+
+        var sends = _factory.Telegram.Sent.Where(s => s.Text.Contains(title)).ToList();
+        sends.Count(s => s.Target == "963900601").Should().Be(1, "chat A already received it");
+        sends.Count(s => s.Target == "963900602").Should().Be(2, "chat B failed once, then succeeded");
+
+        var finished = await _factory.WithDbAsync(async db =>
+            (await db.OutboxMessages.SingleAsync(m => m.Payload.Contains(title))).Status == OutboxMessageStatus.Sent);
+        finished.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Outbox_dispatch_resolves_linked_supplier_and_retries_on_failure()
     {
         // Verified supplier with an active product in the seeded category + linked chat id.

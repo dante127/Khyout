@@ -30,6 +30,8 @@ public class RfqRequest
     public RfqQuotation? AcceptedQuotation { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    /// <summary>Optimistic concurrency token: bumped on every state change so racing writers conflict.</summary>
+    public int Version { get; private set; }
 
     public ICollection<RfqQuotation> Quotations { get; private set; } = new List<RfqQuotation>();
 
@@ -94,6 +96,7 @@ public class RfqRequest
 
         ClosingDate = newClosingDate;
         UpdatedAt = now;
+        Version++;
     }
 
     public void Award(Guid quotationId, DateTimeOffset now)
@@ -102,6 +105,7 @@ public class RfqRequest
         AcceptedQuotationId = quotationId;
         Status = RfqStatus.Awarded;
         UpdatedAt = now;
+        Version++;
     }
 
     public void Cancel(DateTimeOffset now)
@@ -109,6 +113,7 @@ public class RfqRequest
         EnsureOpen();
         Status = RfqStatus.Cancelled;
         UpdatedAt = now;
+        Version++;
     }
 
     public void MarkExpired(DateTimeOffset now)
@@ -116,6 +121,7 @@ public class RfqRequest
         EnsureOpen();
         Status = RfqStatus.Expired;
         UpdatedAt = now;
+        Version++;
     }
 
     private void EnsureOpen()

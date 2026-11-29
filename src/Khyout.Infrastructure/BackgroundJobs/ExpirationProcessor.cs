@@ -50,7 +50,18 @@ public sealed class ExpirationProcessor(IAppDbContext db, IDateTimeProvider cloc
 
         if (expiredQuotations.Count > 0 || expiredRfqs.Count > 0)
         {
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // An accept or withdrawal won the race for one of these rows. Nothing was written,
+                // so the next run re-reads the current state and expires only what is still open.
+                logger.LogWarning("Expiry skipped: a quotation or RFQ changed during the run; retrying next cycle.");
+                return;
+            }
+
             logger.LogInformation(
                 "Expired {QuotationCount} quotations and {RfqCount} RFQs.",
                 expiredQuotations.Count,
