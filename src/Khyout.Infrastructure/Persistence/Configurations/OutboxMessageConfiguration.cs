@@ -1,6 +1,7 @@
 using Khyout.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Text.Json;
 
 namespace Khyout.Infrastructure.Persistence.Configurations;
 
@@ -24,6 +25,13 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.Property(m => m.Payload).HasColumnName("payload").HasColumnType("jsonb").IsRequired();
         builder.Property(m => m.TargetRef).HasColumnName("target_ref").HasMaxLength(100).IsRequired();
         builder.Property(m => m.Attempts).HasColumnName("attempts").IsRequired();
+        builder.Property(m => m.DeliveredRecipients)
+            .HasColumnName("delivered_recipients")
+            .HasColumnType("jsonb")
+            .HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<List<string>>(json, (JsonSerializerOptions?)null) ?? new List<string>())
+            .IsRequired();
         builder.Property(m => m.NextAttemptAt).HasColumnName("next_attempt_at").IsRequired();
         builder.Property(m => m.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(m => m.LastError).HasColumnName("last_error").HasMaxLength(1000);

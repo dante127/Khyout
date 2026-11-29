@@ -421,6 +421,11 @@ namespace Khyout.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("DeliveredRecipients")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("delivered_recipients");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")

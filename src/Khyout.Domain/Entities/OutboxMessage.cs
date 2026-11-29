@@ -23,6 +23,12 @@ public class OutboxMessage
     public string TargetRef { get; private set; } = null!;
 
     public short Attempts { get; private set; }
+
+    /// <summary>
+    /// Chat ids that already received this message. A retry only targets the rest, so one failing
+    /// recipient does not make the others receive it again.
+    /// </summary>
+    public IReadOnlyList<string> DeliveredRecipients { get; private set; } = [];
     public DateTimeOffset NextAttemptAt { get; private set; }
     public OutboxMessageStatus Status { get; private set; }
     public string? LastError { get; private set; }
@@ -52,6 +58,14 @@ public class OutboxMessage
             Status = OutboxMessageStatus.Pending,
             CreatedAt = now
         };
+    }
+
+    public void RecordDelivered(string recipient)
+    {
+        if (!DeliveredRecipients.Contains(recipient))
+        {
+            DeliveredRecipients = [.. DeliveredRecipients, recipient];
+        }
     }
 
     public void MarkSent(DateTimeOffset now)

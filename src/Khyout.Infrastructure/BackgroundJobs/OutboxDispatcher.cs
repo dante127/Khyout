@@ -54,10 +54,21 @@ public sealed class OutboxDispatcher(
                     continue;
                 }
 
+                // Skip chats that already received this message on an earlier attempt, so a retry
+                // after one failing recipient does not duplicate notifications for the others.
                 var allDelivered = true;
                 foreach (var chatId in recipients)
                 {
-                    if (!await telegram.SendAsync(chatId, text, cancellationToken))
+                    if (message.DeliveredRecipients.Contains(chatId))
+                    {
+                        continue;
+                    }
+
+                    if (await telegram.SendAsync(chatId, text, cancellationToken))
+                    {
+                        message.RecordDelivered(chatId);
+                    }
+                    else
                     {
                         allDelivered = false;
                     }

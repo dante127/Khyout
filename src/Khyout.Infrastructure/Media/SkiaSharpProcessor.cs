@@ -16,11 +16,27 @@ public sealed class SkiaSharpProcessor : IImageProcessor
     private const int MaxLongestEdge = 1600;
     private const int MaxBytes = 150 * 1024;
 
+    // Checked from the header before any pixels are decoded: a small compressed file can declare a
+    // huge canvas, and decoding it would allocate the full bitmap (roughly 4 bytes per pixel).
+    private const long MaxPixels = 25_000_000;
+
     public Task<ProcessedImage> ProcessToWebPAsync(Stream input, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var source = SKBitmap.Decode(input)
+        using var codec = SKCodec.Create(input)
+            ?? throw new DomainRuleException(
+                "image_decode_failed",
+                "The uploaded file is not a supported image (JPEG, PNG or WebP).");
+
+        if ((long)codec.Info.Width * codec.Info.Height > MaxPixels)
+        {
+            throw new DomainRuleException(
+                "image_too_large",
+                "Image dimensions are too large. Maximum is 25 megapixels.");
+        }
+
+        using var source = SKBitmap.Decode(codec)
             ?? throw new DomainRuleException(
                 "image_decode_failed",
                 "The uploaded file is not a supported image (JPEG, PNG or WebP).");

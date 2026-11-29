@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, NetworkError, _resetRefreshState, parseEnvelope, request } from '../client';
+import { ApiError, NetworkError, _resetRefreshState, onSessionExpired, parseEnvelope, request } from '../client';
 import { tokenStore } from '../../storage';
 import type { TokenPair } from '../types';
 
@@ -155,5 +155,59 @@ describe('request', () => {
       status: 401,
     });
     expect(tokenStore.get()).toBeNull();
+  });
+});
+
+describe('session expiry', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    _resetRefreshState();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('notifies listeners when the refresh token is rejected', async () => {
+    tokenStore.set(oldPair);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown) => {
+        const url = String(input);
+        if (url.includes('/auth/refresh')) {
+          return Promise.resolve(jsonResponse(errEnvelope('refresh_reused', 'reused'), 409));
+        }
+        return Promise.resolve(jsonResponse(errEnvelope('unauthorized', 'no'), 401));
+      }),
+    );
+    const listener = vi.fn();
+    const unsubscribe = onSessionExpired(listener);
+
+    await expect(request('/api/v1/thing')).rejects.toBeInstanceOf(ApiError);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(tokenStore.get()).toBeNull();
+    unsubscribe();
+  });
+
+  it('does not notify on a transient network failure during refresh', async () => {
+    tokenStore.set(oldPair);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown) => {
+        if (String(input).includes('/auth/refresh')) {
+          return Promise.reject(new TypeError('failed to fetch'));
+        }
+        return Promise.resolve(jsonResponse(errEnvelope('unauthorized', 'no'), 401));
+      }),
+    );
+    const listener = vi.fn();
+    const unsubscribe = onSessionExpired(listener);
+
+    await expect(request('/api/v1/thing')).rejects.toBeInstanceOf(NetworkError);
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(tokenStore.get()).toEqual(oldPair);
+    unsubscribe();
   });
 });

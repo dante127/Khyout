@@ -38,3 +38,20 @@ public class OutboxMessageTests
         message.LastError.Should().Be("telegram unreachable");
     }
 }
+
+public class OutboxDeliveryTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 9, 29, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Recorded_recipients_are_kept_once_and_in_order()
+    {
+        var message = OutboxMessage.Create(OutboxMessageType.RfqCreated, "{\"rfqId\":\"...\"}", "company-1", Now);
+
+        message.RecordDelivered("chat-a");
+        message.RecordDelivered("chat-b");
+        message.RecordDelivered("chat-a");
+
+        message.DeliveredRecipients.Should().Equal("chat-a", "chat-b");
+    }
+}

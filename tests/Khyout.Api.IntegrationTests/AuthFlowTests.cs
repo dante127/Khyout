@@ -37,11 +37,12 @@ public class AuthFlowTests : IClassFixture<TestAppFactory>
         var (status2, _, error2) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
             new { refreshToken = login.RefreshToken });
         status2.Should().Be(HttpStatusCode.Conflict);
-        error2!.Value.GetProperty("code").GetString().Should().Be("refresh_expired");
+        error2!.Value.GetProperty("code").GetString().Should().Be("refresh_reused");
 
+        // Replay revokes the whole session family, so the rotated successor is dead as well.
         var (status3, _, _) = await TestApi.SendAsync(anon, HttpMethod.Post, "/api/v1/auth/refresh",
             new { refreshToken = rotated });
-        status3.Should().Be(HttpStatusCode.OK);
+        status3.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]

@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as authApi from '../lib/api/auth';
 import { tokenStore } from '../lib/storage';
 import type { TokenPair } from '../lib/api/types';
+import { onSessionExpired } from '../lib/api/client';
 
 export interface AuthState {
   /** True once a token pair is persisted. */
@@ -20,6 +21,17 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setAuthenticated] = useState<boolean>(() => tokenStore.isAuthenticated());
   const [pendingPhone, setPendingPhone] = useState<string | null>(null);
+
+  // A rejected refresh clears the stored tokens inside the API client; mirror that here so the
+  // app routes to login instead of rendering pages whose requests all fail.
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setAuthenticated(false);
+        setPendingPhone(null);
+      }),
+    [],
+  );
 
   const requestOtp = useCallback(async (phone: string) => {
     await authApi.requestOtp(phone);

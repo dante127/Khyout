@@ -52,6 +52,26 @@ export interface RequestOptions {
 
 let refreshInFlight: Promise<TokenPair> | null = null;
 
+const sessionExpiredListeners = new Set<() => void>();
+
+/**
+ * Registers a callback fired when the refresh token is rejected and the session is gone.
+ * Lets UI state drop its "logged in" flag instead of rendering a session that can't call the API.
+ */
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+function expireSession(): void {
+  tokenStore.clear();
+  for (const listener of sessionExpiredListeners) {
+    listener();
+  }
+}
+
 /** Test helper: clears the single-flight refresh state between test cases. */
 export function _resetRefreshState(): void {
   refreshInFlight = null;
@@ -60,7 +80,7 @@ export function _resetRefreshState(): void {
 async function doRefresh(): Promise<TokenPair> {
   const current = tokenStore.get();
   if (!current?.refreshToken) {
-    tokenStore.clear();
+    expireSession();
     throw new ApiError('not_authenticated', 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً', 401);
   }
 
@@ -85,7 +105,7 @@ async function doRefresh(): Promise<TokenPair> {
   }
 
   if (!envelope || !envelope.success || !envelope.data) {
-    tokenStore.clear();
+    expireSession();
     throw new ApiError(
       envelope?.error?.code ?? 'refresh_failed',
       envelope?.error?.message ?? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً',
