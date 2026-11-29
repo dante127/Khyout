@@ -31,9 +31,16 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [EnableRateLimiting("otp")]
     [HttpPost("refresh")]
     public async Task<ActionResult<ApiResponse<SessionResponse>>> Refresh(CancellationToken cancellationToken)
-        => Ok(ApiResponse.Ok(RefreshCookie.Issue(
-            Response,
-            await sender.Send(new RefreshTokenCommand(RefreshCookie.Read(Request) ?? string.Empty), cancellationToken))));
+    {
+        var refreshToken = RefreshCookie.Read(Request);
+        if (refreshToken is null)
+        {
+            return Unauthorized();
+        }
+
+        var pair = await sender.Send(new RefreshTokenCommand(refreshToken), cancellationToken);
+        return Ok(ApiResponse.Ok(RefreshCookie.Issue(Response, pair)));
+    }
 
     [AllowAnonymous]
     [HttpPost("logout")]

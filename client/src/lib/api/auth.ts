@@ -4,7 +4,7 @@ import type { TokenPair } from './types';
 export function requestOtp(phoneNumber: string): Promise<null> {
   return request<null>('/api/v1/auth/otp/request', {
     method: 'POST',
-    body: { phoneNumber },
+    body: { phoneNumber, purpose: 'Login' },
     auth: false,
   });
 }

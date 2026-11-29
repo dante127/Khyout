@@ -63,6 +63,39 @@ public class AuthFlowTests : IClassFixture<TestAppFactory>
     }
 
     [Fact]
+    public async Task Refresh_cookie_is_httponly_secure_strict_and_scoped_to_auth()
+    {
+        var phone = "+963900100010";
+        var tokens = await TestApi.OnboardAsync(_factory, phone, "Cookie Owner", "Cookie Textiles", "Supplier", "aleppo");
+        var anon = _factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");
+        request.Headers.Add("Cookie", $"{TestApi.RefreshCookieName}={tokens.RefreshToken}");
+        var response = await anon.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContain("\"refreshToken\"", "the refresh token must only travel in the cookie");
+
+        response.Headers.TryGetValues("Set-Cookie", out var cookies).Should().BeTrue();
+        var refreshCookie = cookies!.Single(c => c.StartsWith($"{TestApi.RefreshCookieName}=", StringComparison.Ordinal))
+            .ToLowerInvariant();
+        refreshCookie.Should().Contain("httponly");
+        refreshCookie.Should().Contain("secure");
+        refreshCookie.Should().Contain("samesite=strict");
+        refreshCookie.Should().Contain("path=/api/v1/auth");
+    }
+
+    [Fact]
+    public async Task Refresh_without_cookie_is_unauthorized()
+    {
+        var (status, _, _, _) = await TestApi.SendWithCookieAsync(
+            _factory.CreateClient(), HttpMethod.Post, "/api/v1/auth/refresh", null, null);
+
+        status.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Wrong_otp_is_rejected_and_attempts_are_limited()
     {
         var phone = "+963900100002";
